@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node --test",
     "start": "node server.js",
-    "seed": "node seed.js"
+    "seed": "node seed.js",
+    "test:postgres": "node --require ./scripts/test-postgres.cjs --test test/app.test.js"
   },
   "repository": {
     "type": "git",
@@ -26,5 +27,8 @@
     "@libsql/client": "^0.18.0",
     "express": "^5.3.0",
     "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

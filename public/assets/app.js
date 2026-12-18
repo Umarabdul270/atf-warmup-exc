@@ -1,10 +1,22 @@
 const root=document.querySelector('#app');
 const dialog=document.querySelector('#dialog');
-const icons={check:'<path d="m5 12 4 4L19 6"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15z"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/>',exit:'<path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9"/>'};
+const icons={up:'<path d="m6 14 6-6 6 6"/>',down:'<path d="m6 10 6 6 6-6"/>',share:'<path d="M12 16V3m-4 4 4-4 4 4M5 13v8h14v-8"/>',check:'<path d="m5 12 4 4L19 6"/>',list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',plus:'<path d="M12 5v14M5 12h14"/>',edit:'<path d="m15 5 4 4M4 20l4-1 12-12-4-4L4 15z"/>',trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/>',exit:'<path d="M10 4H5v16h5m4-12 4 4-4 4m-5-4h9"/>'};
 const icon=(name)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name]}</svg>`;
 const brand=`<div class="brand"><span>${icon('check')}</span>Daylist<span class="period">.</span></div>`;
 const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let state,selected,filter='All',working=false;
+let state,selected,filter='All',working=false,dragged;
+const themeToggle=()=>`<button type="button" data-theme aria-pressed="${document.documentElement.dataset.theme==='dark'}">Dark mode</button>`;
+try { document.documentElement.dataset.theme=localStorage.getItem('daylist-theme') || (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'); } catch {}
+document.addEventListener('click',e=>{
+  const toggle=e.target.closest('[data-theme]');if(!toggle)return;
+  const theme=document.documentElement.dataset.theme==='dark'?'light':'dark';
+  document.documentElement.dataset.theme=theme;
+  toggle.setAttribute('aria-pressed',String(theme==='dark'));
+  try{localStorage.setItem('daylist-theme',theme);}catch{}
+});
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const dateLabel=date=>new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));
+
 async function api(url,method='GET',data={}){
   const res=await fetch('/api'+url,method==='GET'?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   const result=await res.json();
@@ -21,8 +33,20 @@ async function run(fn,scope=root){
 }
 function auth(){
   const signup=location.pathname==='/signup';
-  root.innerHTML=`<main class="auth"><section class="story">${brand}<div class="story-content"><div class="eyebrow">✦ &nbsp; YOUR SPACE TO GET THINGS DONE</div><h1>Make room for<br>what <em>matters.</em></h1><p>A simple place to organize your tasks, clear your head, and make a little progress every day.</p><div class="sample" aria-hidden="true"><div class="sample-top">${icon('list')} <strong>A little progress</strong><span>1 / 3 DONE</span></div><div><b class="tick">✓</b> <s>Write down what’s on my mind</s></div><div><b></b> Pick one thing to start</div><div><b></b> Make time for a break</div></div></div><small>LESS CLUTTER. MORE CLARITY.</small></section><section class="entry"><div class="auth-form"><div class="eyebrow green">YOUR WORKSPACE</div><h2>${signup?'Create an account':'Welcome back'}</h2><p>${signup?'Start making space for what matters.':'Sign in to pick up where you left off.'}</p><form novalidate><label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" required maxlength="128" placeholder="${signup?'At least 10 characters':'Enter your password'}"></label><p class="error" role="alert"></p><button class="primary wide">${signup?'Create account':'Sign in'} <span>→</span></button></form><p class="switch">${signup?'Already have an account? <a href="/login">Sign in</a>':'New to Daylist? <a href="/signup">Create an account</a>'}</p></div></section></main>`;
+  root.innerHTML=`<main class="auth"><section class="story">${brand}<div class="story-content"><div class="eyebrow">✦ &nbsp; YOUR SPACE TO GET THINGS DONE</div><h1>Make room for<br>what <em>matters.</em></h1><p>A simple place to organize your tasks, clear your head, and make a little progress every day.</p><div class="sample" aria-hidden="true"><div class="sample-top">${icon('list')} <strong>A little progress</strong><span>1 / 3 DONE</span></div><div><b class="tick">✓</b> <s>Write down what’s on my mind</s></div><div><b></b> Pick one thing to start</div><div><b></b> Make time for a break</div></div></div><small>LESS CLUTTER. MORE CLARITY.</small></section><section class="entry"><div class="auth-form"><div class="eyebrow green">YOUR WORKSPACE</div><h2>${signup?'Create an account':'Welcome back'}</h2><p>${signup?'Start making space for what matters.':'Sign in to pick up where you left off.'}</p><form novalidate><label>Email address<input name="email" type="email" autocomplete="email" required maxlength="254" placeholder="you@example.com"></label><label>Password<input name="password" type="password" autocomplete="${signup?'new-password':'current-password'}" required maxlength="128" placeholder="${signup?'At least 10 characters':'Enter your password'}"></label><p class="error" role="alert"></p><button class="primary wide">${signup?'Create account':'Sign in'} <span>→</span></button></form><p class="switch" id="forgot-link"></p><p class="switch">${signup?'Already have an account? <a href="/login">Sign in</a>':'New to Daylist? <a href="/signup">Create an account</a>'}</p>${themeToggle()}</div></section></main>`;
+  if(!signup) api('/auth/options').then(({reset})=>{if(reset) root.querySelector('#forgot-link').innerHTML='<a href="/forgot">Forgot your password?</a>';}).catch(()=>{});
   root.querySelector('form').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));run(async()=>{await api('/auth/'+(signup?'signup':'login'),'POST',data);location.replace('/');});};
+}
+function recovery(){
+  const complete=location.pathname==='/reset';
+  const code=location.hash.slice(1);
+  if(complete&&code) history.replaceState(null,'',location.pathname);
+  root.innerHTML=`<main class="entry recovery"><div class="auth-form">${brand}<h2>${complete?'Set a new password':'Reset your password'}</h2><form><label>${complete?'New password':'Email address'}<input name="value" ${complete?'type="password" minlength="10" maxlength="128" autocomplete="new-password"':'type="email" maxlength="254" autocomplete="email"'} required></label><p class="error" role="alert"></p><p role="status"></p><button class="primary wide">${complete?'Save password':'Send reset link'}</button></form><p class="switch"><a href="/login">Back to sign in</a></p>${themeToggle()}</div></main>`;
+  root.querySelector('form').onsubmit=e=>{e.preventDefault();const value=new FormData(e.target).get('value');run(async()=>{
+    await api(complete?'/auth/reset-complete':'/auth/reset-request','POST',complete?{code,password:value}:{email:value});
+    root.querySelector('[role=status]').textContent=complete?'Password updated. Go back to sign in.':'If the account exists, a reset link has been requested.';
+    e.target.reset();
+  });};
 }
 const openCount=list=>list.items.filter(i=>!i.done).length;
 async function load(){state=await api('/lists');if(!state.lists.some(l=>l.id===selected)) selected=state.lists[0]?.id;render();}
@@ -30,15 +54,17 @@ const action=(name,label,attr)=>`<button class="icon" type="button" ${attr} aria
 function render(){
   const list=state.lists.find(l=>l.id===selected);
   const open=list?openCount(list):0,total=list?.items.length||0;
-  const items=list?.items.filter(i=>filter==='All'||(filter==='Done'?i.done:!i.done)).sort((a,b)=>a.done-b.done)||[];
-  root.innerHTML=`<div class="workspace"><aside>${brand}<div class="side-head"><span>MY LISTS</span>${action('plus','New list','data-new')}</div><nav aria-label="My lists">${state.lists.map(l=>`<button data-list="${l.id}" ${l.id===selected?'aria-current="true"':''}>${icon('list')}<span>${esc(l.name)}</span><small>${openCount(l)}</small></button>`).join('')||'<p class="muted">No lists yet</p>'}</nav><div class="account"><div class="avatar">${esc(state.email[0].toUpperCase())}</div><span title="${esc(state.email)}">${esc(state.email)}</span>${action('exit','Sign out','data-logout')}</div></aside><main class="board"><header><span>WORKSPACE <b>/</b> MY LISTS</span><button class="primary" data-new>${icon('plus')} New list</button></header><section class="content"><p class="error" role="alert"></p>${list?`<div class="heading"><div><div class="eyebrow green">✦ &nbsp; YOUR LIST</div><h1>${esc(list.name)}</h1><p>${open} ${open===1?'task':'tasks'} open · ${total-open} completed</p></div><div class="tools">${action('edit','Rename list','data-rename')}${action('trash','Delete list','data-delete')}</div></div><div class="progress" role="progressbar" aria-label="Tasks completed" aria-valuenow="${total-open}" aria-valuemax="${total||1}"><span class="meter p${total?Math.round((total-open)/total*10):0}"></span></div><form id="add"><input name="text" aria-label="New task" maxlength="300" required placeholder="Add a task…"><button class="primary">${icon('plus')} Add task</button></form><div class="tabs" aria-label="Filter tasks">${['All','Open','Done'].map(f=>`<button data-filter="${f}" aria-pressed="${filter===f}">${f}</button>`).join('')}</div><ul class="tasks">${items.map(i=>`<li class="${i.done?'done':''}"><label><input type="checkbox" data-toggle="${i.id}" ${i.done?'checked':''}><span>${esc(i.text)}</span></label>${action('edit','Edit task',`data-edit="${i.id}"`)}${action('trash','Delete task',`data-remove="${i.id}"`)}</li>`).join('')}</ul>${items.length?'':`<div class="empty">${icon('list')}<h3>${total?'No matching tasks':'Nothing on this list yet'}</h3><p>${total?'Try another filter.':'Add your first task to get started.'}</p></div>`}`:`<div class="empty welcome">${icon('list')}<h1>Make a little list.</h1><p>Give your first list a name, then add something you want to get done.</p><button class="primary" data-new>${icon('plus')} Create a list</button></div>`}</section><footer>DAYLIST <span>✦</span> ONE THING AT A TIME.</footer></main></div>`;
+  const items=list?.items.filter(i=>filter==='All'||(filter==='Done'?i.done:!i.done))||[];
+  const editable=!!list?.editable, canReorder=editable&&filter==='All'&&total<=200;
+  root.innerHTML=`<div class="workspace"><aside>${brand}<div class="side-head"><span>MY LISTS</span>${action('plus','New list','data-new')}</div><nav aria-label="My lists">${state.lists.map(l=>`<button data-list="${l.id}" ${l.id===selected?'aria-current="true"':''}>${icon('list')}<span>${esc(l.name)}${l.editable?'':' · Shared'}</span><small>${openCount(l)}</small></button>`).join('')||'<p class="muted">No lists yet</p>'}</nav><div class="account"><div class="avatar">${esc(state.email[0].toUpperCase())}</div><span title="${esc(state.email)}">${esc(state.email)}</span>${action('exit','Sign out','data-logout')}</div></aside><main class="board"><header><span>WORKSPACE <b>/</b> MY LISTS</span><div class="tools">${themeToggle()}<button class="primary" data-new>${icon('plus')} New list</button></div></header><section class="content"><p class="error" role="alert"></p>${list?`<div class="heading"><div><div class="eyebrow green">✦ &nbsp; YOUR LIST</div><h1 tabindex="-1">${esc(list.name)}</h1><p>${open} ${open===1?'task':'tasks'} open · ${total-open} completed</p></div><div class="tools">${editable?action('share','Share list','data-share')+action('edit','Rename list','data-rename')+action('trash','Delete list','data-delete'):'<span class="muted">Read-only</span>'}</div></div><div class="progress" role="progressbar" aria-label="Tasks completed" aria-valuenow="${total-open}" aria-valuemax="${total||1}"><span class="meter p${total?Math.round((total-open)/total*10):0}"></span></div>${editable?`<form id="add"><input name="text" aria-label="New task" maxlength="300" required placeholder="Add a task…"><label class="due-input">Due date <input type="date" name="due"></label><button class="primary">${icon('plus')} Add task</button></form>`:''}<div class="tabs" aria-label="Filter tasks">${['All','Open','Done'].map(f=>`<button data-filter="${f}" aria-pressed="${filter===f}">${f}</button>`).join('')}${editable&&total>open?'<button data-clear>Clear completed</button>':''}</div><p class="sr-only" role="status" id="task-status"></p><ul class="tasks" aria-label="Tasks">${items.map((i,index)=>{const overdue=i.due&&!i.done&&i.due<today();return `<li data-task="${i.id}" class="${i.done?'done':''} ${overdue?'overdue':''}" ${canReorder?'draggable="true"':''}><label><input type="checkbox" data-toggle="${i.id}" ${i.done?'checked':''} ${editable?'':'disabled'}><span>${esc(i.text)}${i.due?`<small class="due-label">${overdue?'Overdue · ':''}<time datetime="${esc(i.due)}">${esc(dateLabel(i.due))}</time></small>`:''}</span></label><div class="tools task-tools">${canReorder&&index>0?action('up',`Move ${esc(i.text)} up`,`data-move="${i.id}" data-step="-1"`):''}${canReorder&&index<items.length-1?action('down',`Move ${esc(i.text)} down`,`data-move="${i.id}" data-step="1"`):''}${editable?action('edit',`Edit ${esc(i.text)}`,`data-edit="${i.id}"`)+action('trash',`Delete ${esc(i.text)}`,`data-remove="${i.id}"`):''}</div></li>`;}).join('')}</ul>${items.length?'':`<div class="empty">${icon('list')}<h3>${total?'No matching tasks':'Nothing on this list yet'}</h3><p>${total?'Try another filter.':'Add your first task to get started.'}</p></div>`}`:`<div class="empty welcome">${icon('list')}<h1>Make a little list.</h1><p>Give your first list a name, then add something you want to get done.</p><button class="primary" data-new>${icon('plus')} Create a list</button></div>`}</section><footer>DAYLIST <span>✦</span> ONE THING AT A TIME.</footer></main></div>`;
   const add=root.querySelector('#add');
-  if(add)add.onsubmit=e=>{e.preventDefault();const text=new FormData(add).get('text');run(async()=>{await api(`/lists/${selected}/items`,'POST',{text});filter='All';await load();root.querySelector('#add input').focus();});};
+  if(add)add.onsubmit=e=>{e.preventDefault();const {text,due}=Object.fromEntries(new FormData(add));run(async()=>{await api(`/lists/${selected}/items`,'POST',{text,due});filter='All';await load();root.querySelector('#add input').focus();});};
 }
-function modal({title,label,value='',max=80,note,button,submit}){
-  dialog.innerHTML=`<form><h2>${title}</h2>${note?`<p>${note}</p>`:`<label>${label}<input name="value" required maxlength="${max}" value="${esc(value)}" autofocus></label>`}<p class="error" role="alert"></p><div class="dialog-actions"><button type="button" data-cancel>Cancel</button><button class="${note?'danger':'primary'}">${button}</button></div></form>`;
+function modal({title,label,value='',max=80,note,button,submit,due}){
+  dialog.innerHTML=`<form><h2 id="dialog-title">${title}</h2>${note?`<p>${note}</p>`:`<label>${label}<input name="value" required maxlength="${max}" value="${esc(value)}" autofocus></label>${due!==undefined?`<label>Due date<input type="date" name="due" value="${esc(due||'')}"></label>`:''}`}<p class="error" role="alert"></p><div class="dialog-actions"><button type="button" data-cancel>Cancel</button><button class="${note?'danger':'primary'}">${button}</button></div></form>`;
   dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
-  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const value=new FormData(e.target).get('value');run(async()=>{await submit(value);dialog.close();},dialog);};
+  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const {value,due}=Object.fromEntries(new FormData(e.target));run(async()=>{await submit(value,due);dialog.close();document.querySelector('.heading h1')?.focus();},dialog);};
+  dialog.setAttribute('aria-labelledby','dialog-title');
   dialog.showModal();
 }
 root.addEventListener('click',e=>{
@@ -50,12 +76,35 @@ root.addEventListener('click',e=>{
   if('new'in d)modal({title:'Create a list',label:'List name',button:'Create list',submit:async name=>{selected=(await api('/lists','POST',{name})).id;filter='All';await load();}});
   if('rename'in d)modal({title:'Rename list',label:'List name',value:list.name,button:'Save name',submit:async name=>{await api(url,'PATCH',{name});await load();}});
   if('delete'in d)modal({title:'Delete this list?',note:`“${esc(list.name)}” and all its tasks will be permanently deleted.`,button:'Delete list',submit:async()=>{await api(url,'DELETE');filter='All';await load();}});
-  if(d.edit)modal({title:'Edit task',label:'Task text',max:300,value:list.items.find(i=>i.id===d.edit).text,button:'Save task',submit:async text=>{await api(`${url}/items/${d.edit}`,'PATCH',{text});await load();}});
+  if('share'in d) shareDialog(list.id);
+  if('clear'in d) modal({title:'Clear completed tasks?',note:'Completed tasks will be permanently deleted.',button:'Clear completed',submit:async()=>{await api(`${url}/completed`,'DELETE');await load();}});
+  if(d.move){const from=list.items.findIndex(i=>i.id===d.move);reorder(d.move,list.items[from+Number(d.step)]?.id);}
+  if(d.edit)modal({title:'Edit task',label:'Task text',max:300,value:list.items.find(i=>i.id===d.edit).text,due:list.items.find(i=>i.id===d.edit).due,button:'Save task',submit:async (text,due)=>{await api(`${url}/items/${d.edit}`,'PATCH',{text,due});await load();}});
   if(d.remove)run(async()=>{await api(`${url}/items/${d.remove}`,'DELETE');await load();});
 });
+function sharingForm(listId){
+  const list=state.lists.find(l=>l.id===listId);
+  dialog.innerHTML=`<h2 id="dialog-title">Share list</h2><p>Invite an existing Daylist account to view this list. Only you can make changes.</p><form><label>Account email<input type="email" name="email" required maxlength="254"></label><button class="primary wide">Grant view access</button></form><p class="error" role="alert"></p><ul class="shares">${list.sharedWith.map(email=>`<li><span>${esc(email)}</span><button type="button" data-revoke="${esc(email)}" aria-label="Revoke access for ${esc(email)}">Revoke</button></li>`).join('')}</ul><button data-close type="button">Done</button>`;
+  dialog.querySelector('form').onsubmit=e=>{e.preventDefault();const email=new FormData(e.target).get('email');run(async()=>{await api(`/lists/${listId}/shares`,'POST',{email});await load();sharingForm(listId);dialog.querySelector('input').focus();},dialog);};
+  for(const button of dialog.querySelectorAll('[data-revoke]')) button.onclick=()=>run(async()=>{await api(`/lists/${listId}/shares`,'DELETE',{email:button.dataset.revoke});await load();sharingForm(listId);dialog.querySelector('input').focus();},dialog);
+  dialog.querySelector('[data-close]').onclick=()=>{dialog.close();root.querySelector('[data-share]')?.focus();};
+}
+function shareDialog(listId){sharingForm(listId);dialog.setAttribute('aria-labelledby','dialog-title');dialog.showModal();}
+function reorder(from,to){
+  const list=state.lists.find(l=>l.id===selected);
+  if(!list?.editable||from===to||!to||filter!=='All')return;
+  const ids=list.items.map(i=>i.id), start=ids.indexOf(from), end=ids.indexOf(to);
+  if(start<0||end<0)return;
+  ids.splice(start,1);ids.splice(end,0,from);
+  run(async()=>{await api(`/lists/${list.id}/order`,'PATCH',{ids});await load();const row=root.querySelector(`[data-task="${from}"]`);(row?.querySelector('[data-move]')||row?.querySelector('input'))?.focus();root.querySelector('#task-status').textContent=`Task moved to position ${end+1} of ${ids.length}.`;});
+}
+root.addEventListener('dragstart',e=>{const row=e.target.closest('li[draggable=true]');if(!row||working){e.preventDefault();return;}dragged=row.dataset.task;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain','Daylist task');});
+root.addEventListener('dragover',e=>{if(dragged&&e.target.closest('li[draggable=true]')){e.preventDefault();e.dataTransfer.dropEffect='move';}});
+root.addEventListener('drop',e=>{const row=e.target.closest('li[draggable=true]');if(!row||!dragged)return;e.preventDefault();reorder(dragged,row.dataset.task);dragged=undefined;});
+root.addEventListener('dragend',()=>{dragged=undefined;});
 root.addEventListener('change',e=>{
   const input=e.target,item=input.dataset.toggle;if(!item)return;
   const done=input.checked;input.checked=!done;
   run(async()=>{await api(`/lists/${selected}/items/${item}`,'PATCH',{done});await load();root.querySelector(`[data-toggle="${item}"]`)?.focus();});
 });
-if(location.pathname==='/'){root.innerHTML='<main class="loading">Loading your workspace… <p class="error" role="alert"></p></main>';run(load);}else auth();
+if(location.pathname==='/'){root.innerHTML='<main class="loading">Loading your workspace… <p class="error" role="alert"></p></main>';run(load);}else if(['/forgot','/reset'].includes(location.pathname)) recovery();else auth();

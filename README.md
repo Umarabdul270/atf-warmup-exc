@@ -1,6 +1,6 @@
 # Daylist
 
-A responsive, private to-do workspace. Sign up with an email and password, create named lists, and add, edit, complete, reopen, or delete tasks. Lists show open task counts and support All, Open, and Done filters.
+A responsive, private to-do workspace. Sign up with an email and password, create named lists, and add, edit, complete, reopen, or delete tasks. Lists show open task counts and support All, Open, and Done filters and a confirmed Clear completed action. Tasks can have due dates, and overdue open tasks are labeled and highlighted. Reorder tasks in the All view by dragging or using the keyboard-accessible move buttons (up to 200 tasks per list). Owners can grant or revoke read-only access to an existing Daylist account by email. Dark mode follows system preferences by default and can be toggled.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ npm ci
 npm start
 ```
 
-Open <http://localhost:3000>. The server creates `daylist.db` automatically. Data persists between restarts. Run `npm test` for an isolated API integration test covering account validation, session reuse, independent sign-ins, list and task changes, cross-account authorization, and logout. GitHub Actions runs it on pushes and pull requests.
+Open <http://localhost:3000>. The server creates `daylist.db` automatically. Data persists between restarts. Run `npm test` for an isolated API integration test covering account validation, session reuse, independent sign-ins, list and task changes, cross-account authorization, and logout. Run `npm run test:postgres` to execute the same API suite against an embedded PostgreSQL engine; this checks the production SQL, not the network or Supabase credentials. GitHub Actions runs both suites on pushes and pull requests.
 
 ## Production setup (Vercel + Supabase)
 
@@ -26,10 +26,14 @@ The app uses Express, plain HTML/CSS/JavaScript, and PostgreSQL in production (l
 
 Passwords are salted and hashed with scrypt. Sessions expire after seven days and are stored as hashed tokens; logout revokes the active session. Production cookies are secure, HTTP-only and SameSite Strict. Mutations require JSON and reject mismatched browser origins. Queries use bound parameters and scope every list and item operation to the signed-in user. Authentication attempts are throttled. Local development uses HTTP; production HTTPS is terminated by Vercel.
 
-No email verification, password reset, or real-time synchronization between open tabs. Refresh to see changes from another device.
+No email verification or real-time synchronization between open tabs. Refresh to see changes from another device.
 
 ### Supabase CA certificate
 
 If production logs show `SELF_SIGNED_CERT_IN_CHAIN`, verify that `POSTGRES_URL` points to your intended Supabase database endpoint (direct or pooler). Obtain the trusted CA certificate or bundle for that exact endpoint from Supabase. In **Vercel → Project → Settings → Environment Variables**, add `POSTGRES_CA_CERT` to **Production** and paste the full PEM, including the `BEGIN CERTIFICATE` and `END CERTIFICATE` lines. Literal `\n` separators are also supported. Do not use the server's leaf certificate or a private key. Redeploy after saving the variable.
 
 If `POSTGRES_CA_CERT` is unset, Node uses its default trust store. If it is set, the supplied bundle is used for PostgreSQL; certificate and hostname verification remain enabled. After redeploying, open the public URL, sign up, create a list and complete a task, then sign in from a separate browser session and confirm the task is still completed.
+
+### Password reset email
+
+Set `RESEND_API_KEY`, `RESET_FROM_EMAIL` (a verified Resend sender), and `APP_URL` (the canonical public HTTPS origin) as server-side environment variables in Vercel Production, then redeploy. The sign-in page shows **Forgot your password?** when all three are set. Links expire after 30 minutes, can be used once, and revoke existing sessions when redeemed. Locally, email delivery is mocked in automated tests. Configure a real sender and send a test message before relying on recovery in production.
