@@ -1,5 +1,6 @@
 const express = require('express');
 const {createClient} = require('@libsql/client');
+const postgres = require('./postgres');
 const {randomBytes, scrypt, timingSafeEqual, createHash} = require('node:crypto');
 const {promisify} = require('node:util');
 const path = require('node:path');
@@ -9,17 +10,21 @@ const hash = token => createHash('sha256').update(token).digest('hex');
 const derive = promisify(scrypt);
 const ttl = 604800;
 let db, ready;
+const pgUrl = process.env.POSTGRES_URL;
+const order = pgUrl ? 'created_at,id' : 'rowid';
 const q = async (sql, ...args) => db.execute({sql,args});
 function init() {
   return ready ||= (async () => {
-    if (process.env.VERCEL && !process.env.DATABASE_URL?.startsWith('libsql://')) throw Error('Configure a remote libSQL database');
-    db = createClient({url:process.env.DATABASE_URL || 'file:daylist.db',authToken:process.env.DATABASE_AUTH_TOKEN});
+    if (process.env.VERCEL && !pgUrl) throw Error('Configure POSTGRES_URL');
+    db ||= pgUrl ? postgres(pgUrl) : createClient({url:process.env.DATABASE_URL || 'file:daylist.db'});
+    const timestamp = pgUrl ? ', created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()' : '';
     await db.batch([
+      ...(pgUrl ? ['SELECT pg_advisory_xact_lock(914563121)', 'CREATE SCHEMA IF NOT EXISTS daylist_private', 'REVOKE ALL ON SCHEMA daylist_private FROM PUBLIC'] : []),
       'CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT NOT NULL, password TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, owner TEXT NOT NULL, expires INTEGER NOT NULL)',
-      'CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL)',
+      `CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL${timestamp})`,
       'CREATE INDEX IF NOT EXISTS lists_owner ON lists(owner)',
-      'CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, list TEXT NOT NULL, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)',
+      `CREATE TABLE IF NOT EXISTS items (id TEXT PRIMARY KEY, list TEXT NOT NULL${pgUrl ? ' REFERENCES lists(id) ON DELETE CASCADE' : ''}, text TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0${timestamp})`,
       'CREATE INDEX IF NOT EXISTS items_list ON items(list)',
       'CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, bucket INTEGER NOT NULL, count INTEGER NOT NULL)'
     ], 'write');
@@ -89,7 +94,7 @@ app.use('/api',async(req,res,next)=>{
   next();
 });
 app.get('/api/lists',async(req,res)=>{
-  const result=await db.batch([{sql:'SELECT id,name FROM lists WHERE owner=? ORDER BY rowid',args:[req.user.id]},{sql:'SELECT items.* FROM items JOIN lists ON lists.id=items.list WHERE owner=? ORDER BY items.rowid',args:[req.user.id]}],'read');
+  const result=await db.batch([{sql:`SELECT id,name FROM lists WHERE owner=? ORDER BY ${order}`,args:[req.user.id]},{sql:`SELECT items.id,items.list,items.text,items.done FROM items JOIN lists ON lists.id=items.list WHERE owner=? ORDER BY items.${order.replace(',',',items.')}`,args:[req.user.id]}],'read');
   const lists=result[0].rows.map(row=>({...row,items:[]}));
   const index=new Map(lists.map(list=>[list.id,list]));
   for(const item of result[1].rows) index.get(item.list)?.items.push(item);
@@ -97,7 +102,7 @@ app.get('/api/lists',async(req,res)=>{
 });
 const changed=(res,result)=>{if(!result.rowsAffected) throw fail(404,'That list or item was not found.');res.json({ok:true});};
 app.post('/api/lists',async(req,res)=>{
-  const list=id(); await q('INSERT INTO lists VALUES (?,?,?)',list,req.user.id,field(req.body?.name,80,'List name')); res.status(201).json({id:list});
+  const list=id(); await q('INSERT INTO lists (id,owner,name) VALUES (?,?,?)',list,req.user.id,field(req.body?.name,80,'List name')); res.status(201).json({id:list});
 });
 app.patch('/api/lists/:list',async(req,res)=>changed(res,await q('UPDATE lists SET name=? WHERE id=? AND owner=?',field(req.body?.name,80,'List name'),req.params.list,req.user.id)));
 app.delete('/api/lists/:list',async(req,res)=>{
