@@ -1,0 +1,30 @@
+{
+  "name": "daylist",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "node --test",
+    "start": "node server.js",
+    "seed": "node seed.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Umarabdul270/atf-warmup-exc.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/Umarabdul270/atf-warmup-exc/issues"
+  },
+  "homepage": "https://github.com/Umarabdul270/atf-warmup-exc#readme",
+  "engines": {
+    "node": "22.x"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}
