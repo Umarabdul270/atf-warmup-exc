@@ -7,7 +7,7 @@
     "test": "node --test",
     "start": "node server.js",
     "seed": "node seed.js",
-    "test:postgres": "node --require ./scripts/test-postgres.cjs --test test/app.test.js"
+    "test:postgres": "node --require ./scripts/postgres-harness.cjs --test test/app.test.js"
   },
   "repository": {
     "type": "git",
