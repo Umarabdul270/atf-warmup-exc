@@ -27,3 +27,9 @@ The app uses Express, plain HTML/CSS/JavaScript, and PostgreSQL in production (l
 Passwords are salted and hashed with scrypt. Sessions expire after seven days and are stored as hashed tokens; logout revokes the active session. Production cookies are secure, HTTP-only and SameSite Strict. Mutations require JSON and reject mismatched browser origins. Queries use bound parameters and scope every list and item operation to the signed-in user. Authentication attempts are throttled. Local development uses HTTP; production HTTPS is terminated by Vercel.
 
 No email verification, password reset, or real-time synchronization between open tabs. Refresh to see changes from another device.
+
+### Supabase CA certificate
+
+If production logs show `SELF_SIGNED_CERT_IN_CHAIN`, verify that `POSTGRES_URL` points to your intended Supabase database endpoint (direct or pooler). Obtain the trusted CA certificate or bundle for that exact endpoint from Supabase. In **Vercel → Project → Settings → Environment Variables**, add `POSTGRES_CA_CERT` to **Production** and paste the full PEM, including the `BEGIN CERTIFICATE` and `END CERTIFICATE` lines. Literal `\n` separators are also supported. Do not use the server's leaf certificate or a private key. Redeploy after saving the variable.
+
+If `POSTGRES_CA_CERT` is unset, Node uses its default trust store. If it is set, the supplied bundle is used for PostgreSQL; certificate and hostname verification remain enabled. After redeploying, open the public URL, sign up, create a list and complete a task, then sign in from a separate browser session and confirm the task is still completed.

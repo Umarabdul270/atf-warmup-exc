@@ -1,12 +1,29 @@
 const {Pool} = require('pg');
+const {X509Certificate} = require('node:crypto');
 
-function postgres(connectionString) {
+function connectionOptions(connectionString, caPem = process.env.POSTGRES_CA_CERT) {
   const url = new URL(connectionString);
   // Do not let a URL query parameter override certificate verification.
   for (const key of [...url.searchParams.keys()]) {
     if (key.startsWith('ssl') || key === 'uselibpqcompat') url.searchParams.delete(key);
   }
-  const pool = new Pool({connectionString: url.toString(), ssl: {rejectUnauthorized: true}, max: 3, connectionTimeoutMillis: 8000, idleTimeoutMillis: 10000, allowExitOnIdle: true});
+  const ssl = {rejectUnauthorized: true};
+  if (caPem !== undefined) {
+    const pem = caPem.replace(/\\n/g, '\n').trim();
+    const pattern = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+    const certificates = pem.match(pattern);
+    try {
+      if (!certificates || pem.replace(pattern, '').trim() || certificates.some(cert => !new X509Certificate(cert).ca)) throw new Error();
+    } catch {
+      throw Object.assign(new Error('POSTGRES_CA_CERT must contain one or more PEM-encoded CA certificates.'), {code: 'INVALID_POSTGRES_CA_CERT'});
+    }
+    ssl.ca = certificates;
+  }
+  return {connectionString: url.toString(), ssl};
+}
+
+function postgres(connectionString) {
+  const pool = new Pool({...connectionOptions(connectionString), max: 3, connectionTimeoutMillis: 8000, idleTimeoutMillis: 10000, allowExitOnIdle: true});
   pool.on('error', err => console.error('Idle database connection failed:', err.code || err.name));
   async function execute(client, {sql, args}) {
     let index = 0;
@@ -35,3 +52,4 @@ function postgres(connectionString) {
   };
 }
 module.exports = postgres;
+module.exports.connectionOptions = connectionOptions;
