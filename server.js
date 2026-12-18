@@ -29,7 +29,6 @@ function init() {
       'CREATE TABLE IF NOT EXISTS attempts (key TEXT PRIMARY KEY, bucket INTEGER NOT NULL, count INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS shares (list TEXT NOT NULL, member TEXT NOT NULL, PRIMARY KEY (list,member))',
       'CREATE INDEX IF NOT EXISTS shares_member ON shares(member)',
-      'CREATE TABLE IF NOT EXISTS resets (owner TEXT PRIMARY KEY, token TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL)',
       ...(pgUrl ? ['ALTER TABLE items ADD COLUMN IF NOT EXISTS due TEXT', 'ALTER TABLE items ADD COLUMN IF NOT EXISTS position INTEGER'] : [])
     ], 'write');
     if (!pgUrl) {
@@ -74,36 +73,6 @@ async function throttle(req, mode, limit) {
   return bucket;
 }
 const validEmail = email => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-const mailReady = () => !!(process.env.RESEND_API_KEY && process.env.RESET_FROM_EMAIL && process.env.APP_URL);
-app.get('/api/auth/options', (req,res)=>res.json({reset:mailReady()}));
-app.post('/api/auth/reset-request',async(req,res)=>{
-  if(!mailReady()) throw fail(503,'Password reset email is not configured.');
-  await throttle(req,'reset-request',8);
-  const email=field(req.body?.email,254,'Email').toLowerCase();
-  if(!validEmail(email)) throw fail(400,'Enter a valid email address.');
-  const account=(await q('SELECT id FROM users WHERE email=?',email)).rows[0];
-  if(account){
-    const code=randomBytes(32).toString('hex');
-    const link=new URL('/reset',process.env.APP_URL);
-    if(secure && link.protocol!=='https:') throw Error('APP_URL must use HTTPS');
-    link.hash=code;
-    await q('INSERT INTO resets VALUES (?,?,?) ON CONFLICT(owner) DO UPDATE SET token=excluded.token,expires=excluded.expires',account.id,hash(code),now()+1800);
-    const result=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:process.env.RESET_FROM_EMAIL,to:[email],subject:'Reset your Daylist password',text:`Open this link within 30 minutes: ${link.href}\nIf you did not request this, ignore this email.`}),signal:AbortSignal.timeout(5000)}).catch(()=>null);
-    if(!result?.ok) console.error('Password reset email delivery failed:',result?.status || 'network');
-  }
-  res.json({ok:true});
-});
-app.post('/api/auth/reset-complete',async(req,res)=>{
-  await throttle(req,'reset-complete',15);
-  const {code,password}=req.body || {};
-  if(typeof code!=='string'||!/^[a-f0-9]{64}$/.test(code)) throw fail(400,'This reset link is invalid or expired.');
-  if(typeof password!=='string'||password.length<10||password.length>128) throw fail(400,'Use 10–128 characters for your password.');
-  const salt=id(), passwordHash=(await derive(password,salt,64)).toString('hex');
-  const account=(await q('DELETE FROM resets WHERE token=? AND expires>? RETURNING owner',hash(code),now())).rows[0];
-  if(!account) throw fail(400,'This reset link is invalid or expired.');
-  await db.batch([{sql:'UPDATE users SET salt=?,password=? WHERE id=?',args:[salt,passwordHash,account.owner]},{sql:'DELETE FROM sessions WHERE owner=?',args:[account.owner]}],'write');
-  res.clearCookie(cookieName,cookie).json({ok:true});
-});
 app.post('/api/auth/:mode',async(req,res)=>{
   const signup = req.params.mode==='signup';
   if (!signup && req.params.mode!=='login') throw fail(404,'Not found.');
@@ -201,11 +170,11 @@ app.patch('/api/lists/:list/items/:item',async(req,res)=>{
   changed(res,await q('UPDATE items SET text=?'+itemScope,text,...itemArgs(req)));
 });
 app.delete('/api/lists/:list/items/:item',async(req,res)=>changed(res,await q('DELETE FROM items'+itemScope,...itemArgs(req))));
-app.get(['/', '/login','/signup','/forgot','/reset'],async(req,res)=>{
+app.get(['/', '/login','/signup'],async(req,res)=>{
   await init();
   const signedIn=!!await user(req);
   if(req.path==='/'&&!signedIn) return res.redirect('/login');
-  if(['/login','/signup'].includes(req.path)&&signedIn) return res.redirect('/');
+  if(req.path!=='/'&&signedIn) return res.redirect('/');
   res.sendFile(path.join(__dirname,'index.html'));
 });
 app.use((req,res)=>res.status(404).json({error:'Not found.'}));

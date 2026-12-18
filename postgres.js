@@ -28,7 +28,7 @@ function postgres(connectionString) {
   async function execute(client, {sql, args}) {
     let index = 0;
     const query = sql.replace(/\?/g, () => `$${++index}`)
-      .replace(/\b(FROM|JOIN|INTO|UPDATE|EXISTS|ON|REFERENCES|ALTER TABLE) (users|sessions|lists|items|attempts|shares|resets)\b/gi, '$1 daylist_private.$2');
+      .replace(/\b(FROM|JOIN|INTO|UPDATE|EXISTS|ON|REFERENCES|ALTER TABLE) (users|sessions|lists|items|attempts|shares)\b/gi, '$1 daylist_private.$2');
     const result = await client.query(query, args);
     return {rows: result.rows, rowsAffected: result.rowCount};
   }

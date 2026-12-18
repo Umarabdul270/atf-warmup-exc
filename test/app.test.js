@@ -69,23 +69,4 @@ test('account, session, list and task lifecycle',async t=>{
   assert.equal(await current(second),undefined);
   assert.equal((await call('/api/logout',{method:'POST',cookie})).status,200);
   assert.equal((await call(list,{cookie})).status,401);
-  process.env.RESEND_API_KEY='test-key';
-  process.env.RESET_FROM_EMAIL='test@example.com';
-  process.env.APP_URL=base;
-  let message;
-  const originalFetch=global.fetch;
-  global.fetch=async(input,options)=>{
-    if(input==='https://api.resend.com/emails') {message=JSON.parse(options.body);return new Response('{}');}
-    return originalFetch(input,options);
-  };
-  t.after(()=>{global.fetch=originalFetch;delete process.env.RESEND_API_KEY;delete process.env.RESET_FROM_EMAIL;delete process.env.APP_URL;});
-  assert.equal((await (await call('/api/auth/options')).json()).reset,true);
-  assert.equal((await auth('reset-request',{email:account.email})).status,200);
-  const code=message.text.match(/#([a-f0-9]{64})/)[1];
-  const password='replacement-password-321';
-  assert.equal((await auth('reset-complete',{code,password})).status,200);
-  assert.equal((await auth('reset-complete',{code,password})).status,400);
-  assert.equal((await call(list,{cookie:second})).status,401);
-  assert.equal((await auth('login',account)).status,401);
-  assert.equal((await auth('login',{...account,password})).status,200);
 });
