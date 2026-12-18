@@ -67,7 +67,7 @@ app.post('/api/auth/:mode',async(req,res)=>{
   const bucket = Math.floor(now()/900);
   const ip = process.env.VERCEL ? (req.get('x-vercel-forwarded-for') || req.ip) : req.ip;
   const key = hash(`${ip}:${signup?'signup':'login'}`);
-  const attempt = (await q('INSERT INTO attempts VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN bucket=excluded.bucket THEN count+1 ELSE 1 END,bucket=excluded.bucket RETURNING count',key,bucket)).rows[0];
+  const attempt = (await q('INSERT INTO attempts VALUES (?,?,1) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN attempts.bucket=excluded.bucket THEN attempts.count+1 ELSE 1 END,bucket=excluded.bucket RETURNING count',key,bucket)).rows[0];
   if (attempt.count>30) throw fail(429,'Too many attempts. Try again in a few minutes.');
   let uid;
   if (signup) {
