@@ -1,6 +1,6 @@
 // Provision a dedicated, non-privileged judge account through the normal API.
 const base=process.env.APP_URL || 'http://localhost:3000';
-const email=process.env.DEMO_EMAIL,password=process.env.DEMO_PASSWORD;
+const email=process.env.DEMO_EMAIL,password=process.env.DEMO_PASSWORD,username=process.env.DEMO_USERNAME || 'daylist_demo';
 if (!email || !password) throw Error('Set DEMO_EMAIL and DEMO_PASSWORD first.');
 let cookie;
 async function post(path,method,body){
@@ -11,7 +11,7 @@ async function post(path,method,body){
   return result;
 }
 (async()=>{
-  await post('/auth/signup','POST',{email,password});
+  await post('/auth/signup','POST',{email,password,username});
   const {id}=await post('/lists','POST',{name:'A little progress'});
   for(const text of ['Make a short plan for the week','Pick one thing to start','Take a five-minute break']) await post(`/lists/${id}/items`,'POST',{text});
   const {lists}=await fetch(base+'/api/lists',{headers:{Cookie:cookie}}).then(r=>r.json());
